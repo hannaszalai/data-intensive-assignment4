@@ -72,13 +72,25 @@ def search_df(df, keyword):
     ).any(axis=1)
     return df[mask]
 
+def clean_record(rec: dict):
+    # convert numpy types and NaN to plain python types / None for sqlite and tinydb
+    cleaned = {}
+    for k, v in rec.items():
+        if v is None or pd.isna(v):
+            cleaned[k] = None
+        elif hasattr(v, "item"):
+            cleaned[k] = v.item()
+        else:
+            cleaned[k] = v
+    return cleaned
+
 def get_sql_record(record_id):
     conn = get_sql_connection()
     df = pd.read_sql_query(
         "SELECT * FROM sales WHERE id = ?", conn, params=(record_id,)
     )
     conn.close()
-    return df.iloc[0].to_dict() if not df.empty else None
+    return clean_record(df.iloc[0].to_dict()) if not df.empty else None
 
 def get_nosql_record(record_id):
     db, table = get_nosql_table()
@@ -103,6 +115,7 @@ def update_nosql(record_id, updates: dict):
     db.close()
 
 def insert_sql_record(record: dict):
+    record = clean_record(record)
     conn = get_sql_connection()
     cur  = conn.cursor()
     cols  = ", ".join(f'"{k}"' for k in record)
@@ -112,6 +125,7 @@ def insert_sql_record(record: dict):
     conn.close()
 
 def insert_nosql_record(record: dict):
+    record = clean_record(record)
     db, table = get_nosql_table()
     table.insert(record)
     db.close()
@@ -224,17 +238,28 @@ if "editing_record" in st.session_state:
 
     # let the user edit a few key fields (keep the form short for the demo)
     with st.form("edit_form"):
-        new_name     = st.text_input("Customer Name",     value=str(rec.get("Customer_Name", "")))
-        new_qty      = st.number_input("Quantity",        value=int(rec.get("Quantity", 1)), min_value=1)
-        new_status   = st.selectbox(
-            "Order Status",
-            ["Completed", "Pending", "Cancelled", "Returned"],
-            index=["Completed", "Pending", "Cancelled", "Returned"].index(
-                str(rec.get("Order_Status", "Completed"))
-            ) if str(rec.get("Order_Status", "Completed")) in ["Completed", "Pending", "Cancelled", "Returned"] else 0
-        )
-        new_rating   = st.slider("Customer Rating", 1.0, 5.0,
-                                 float(rec.get("Customer_Rating", 3.0)), step=0.1)
+        raw_name = rec.get("Customer_Name")
+        default_name = "" if (raw_name is None or pd.isna(raw_name)) else str(raw_name)
+        new_name = st.text_input("Customer Name", value=default_name)
+
+        raw_qty = rec.get("Quantity")
+        default_qty = 1 if (raw_qty is None or pd.isna(raw_qty)) else int(raw_qty)
+        new_qty = st.number_input("Quantity", value=default_qty, step=1)
+
+        status_options = ["Completed", "Shipped", "Processing", "Returned", "Cancelled"]
+        raw_status = rec.get("Order_Status")
+        current_status = "" if (raw_status is None or pd.isna(raw_status)) else str(raw_status)
+        if current_status and current_status not in status_options:
+            status_options = [current_status] + status_options
+        status_index = status_options.index(current_status) if current_status in status_options else 0
+        new_status = st.selectbox("Order Status", status_options, index=status_index)
+
+        raw_rating = rec.get("Customer_Rating")
+        if raw_rating is None or pd.isna(raw_rating) or raw_rating == "":
+            default_rating = 3.0
+        else:
+            default_rating = min(5.0, max(1.0, float(raw_rating)))
+        new_rating = st.slider("Customer Rating", 1.0, 5.0, default_rating, step=0.1)
 
         # option to replicate a single-database record to the other db
         replicate_across = False

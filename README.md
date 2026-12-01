@@ -16,13 +16,12 @@ A small Python application that demonstrates how data can be split and replicate
 
 ```
 data-intensive-assignment3/
-├── sales_data.csv           # source dataset (300 rows of sales transactions)
-├── generate_data.py         # one-off helper that creates sales_data.csv
-├── init_db.py               # splits the CSV and loads it into the two databases
-├── app.py                   # Streamlit web application
-├── requirements.txt         # Python dependencies
-├── sql_database.db          # created by init_db.py (SQLite)
-├── nosql_database.json      # created by init_db.py (TinyDB)
+├── Sales_transactions_2022_2025.csv  # source dataset (18,045 rows of sales transactions)
+├── init_db.py                        # splits the CSV and loads it into the two databases
+├── app.py                            # Streamlit web application
+├── requirements.txt                  # Python dependencies
+├── sql_database.db                   # created by init_db.py (SQLite)
+├── nosql_database.json               # created by init_db.py (TinyDB)
 └── README.md
 ```
 
@@ -42,17 +41,17 @@ TinyDB is a lightweight document store where each record is a JSON object
 
 ## Data Split (1/3 Rule)
 
-The 300-row CSV is divided into three equal parts of 100 rows each:
+The 18,045-row CSV is divided into three equal parts of 6,015 rows each:
 
 | Partition | Row IDs | Stored in |
 |-----------|---------|-----------|
-| Part 1    | 1 – 100   | SQL only |
-| Part 2    | 101 – 200 | NoSQL only |
-| Part 3    | 201 – 300 | **Both** (replicated data) |
+| Part 1    | 1 – 6,015     | SQL only |
+| Part 2    | 6,016 – 12,030 | NoSQL only |
+| Part 3    | 12,031 – 18,045 | **Both** (replicated data) |
 
 This means:
-- SQL holds 200 rows total (Part 1 + Part 3).
-- NoSQL holds 200 rows total (Part 2 + Part 3).
+- SQL holds 12,030 rows total (Part 1 + Part 3).
+- NoSQL holds 12,030 rows total (Part 2 + Part 3).
 - Part 3 is the overlapping replicated set used to demonstrate replication protocols.
 
 ---
@@ -65,15 +64,9 @@ This means:
 pip install -r requirements.txt
 ```
 
-### 2. Generate the dataset (only needed once)
+### 2. Initialise the databases
 
-```bash
-python generate_data.py
-```
-
-This creates `sales_data.csv` with 300 realistic sales records.
-
-### 3. Initialise the databases
+Make sure `Sales_transactions_2022_2025.csv` is in the project folder, then run:
 
 ```bash
 python init_db.py
@@ -83,15 +76,15 @@ This clears any old database files and re-loads them from scratch. Expected outp
 
 ```
 Database initialisation complete.
-  CSV rows total : 300
-  SQL only       : 100 rows  (ids 1 - 100)
-  NoSQL only     : 100 rows  (ids 101 - 200)
-  Both (replicated): 100 rows  (ids 201 - 300)
-  SQL total rows : 200
-  NoSQL total rows: 200
+  CSV rows total : 18045
+  SQL only       : 6015 rows  (ids 1 - 6015)
+  NoSQL only     : 6015 rows  (ids 6016 - 12030)
+  Both (replicated): 6015 rows  (ids 12031 - 18045)
+  SQL total rows : 12030
+  NoSQL total rows: 12030
 ```
 
-### 4. Run the app
+### 3. Run the app
 
 ```bash
 streamlit run app.py
@@ -126,7 +119,7 @@ If the record exists in only one database, there is an option to also replicate 
 Select the protocol with the radio button in the sidebar:
 
 **Eager (Synchronous) Replication**  
-Both SQL and NoSQL are updated in the same operation before the success message is shown. Used for replicated records (IDs 201–300).
+Both SQL and NoSQL are updated in the same operation before the success message is shown. Used for replicated records (IDs 12,031–18,045).
 
 **Lazy (Asynchronous) Replication**  
 SQL (primary) is updated first and the success message is shown immediately. The NoSQL replica is updated after a simulated 2-second delay in a background thread. A log entry confirms when the replica is done.
@@ -140,5 +133,4 @@ A text area at the bottom of the page records every update with a timestamp and 
 ## Notes
 
 - Re-running `init_db.py` at any time resets both databases to their original state.
-- `generate_data.py` only needs to be run once; `sales_data.csv` can be committed to version control.
 - TinyDB requires no background server — it reads and writes a plain JSON file.

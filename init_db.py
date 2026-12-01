@@ -1,10 +1,10 @@
 """
 init_db.py
 ----------
-Reads sales_data.csv, splits it into three equal parts, and loads:
-  - Part 1 (rows 0..99)   -> SQL only
-  - Part 2 (rows 100..199)-> NoSQL only
-  - Part 3 (rows 200..299)-> Both SQL and NoSQL  (replicated data)
+Reads Sales_transactions_2022_2025.csv, splits it into three equal parts, and loads:
+  - Part 1 (first 1/3)  -> SQL only
+  - Part 2 (middle 1/3) -> NoSQL only
+  - Part 3 (final 1/3)  -> Both SQL and NoSQL  (replicated data)
 """
 
 import sqlite3
@@ -12,7 +12,7 @@ import os
 import pandas as pd
 from tinydb import TinyDB
 
-CSV_FILE   = "sales_data.csv"
+CSV_FILE   = "Sales_transactions_2022_2025.csv"
 SQL_FILE   = "sql_database.db"
 NOSQL_FILE = "nosql_database.json"
 
@@ -21,8 +21,6 @@ df = pd.read_csv(CSV_FILE)
 
 if "id" not in df.columns:
     df.insert(0, "id", range(1, len(df) + 1))
-
-df = df.fillna("")
 
 total = len(df)
 third = total // 3
@@ -36,6 +34,14 @@ if os.path.exists(SQL_FILE):
     os.remove(SQL_FILE)
 if os.path.exists(NOSQL_FILE):
     os.remove(NOSQL_FILE)
+
+def df_to_clean_records(rows_df):
+    # convert NaN to None so sqlite stores NULL and tinydb stores JSON null
+    records = rows_df.to_dict(orient="records")
+    return [
+        {k: (None if pd.isna(v) else v) for k, v in rec.items()}
+        for rec in records
+    ]
 
 # ---- set up sqlite -------------------------------------------------------
 conn = sqlite3.connect(SQL_FILE)
@@ -57,11 +63,12 @@ conn.commit()
 def insert_sql(rows_df):
     cols = ", ".join(f'"{c}"' for c in rows_df.columns)
     placeholders = ", ".join("?" for _ in rows_df.columns)
-    for _, row in rows_df.iterrows():
-        cur.execute(
-            f"INSERT INTO sales ({cols}) VALUES ({placeholders})",
-            tuple(row)
-        )
+    records = df_to_clean_records(rows_df)
+    rows = [tuple(rec[c] for c in rows_df.columns) for rec in records]
+    cur.executemany(
+        f"INSERT INTO sales ({cols}) VALUES ({placeholders})",
+        rows
+    )
     conn.commit()
 
 # insert part 1 and part 3 into sql
@@ -75,8 +82,8 @@ db = TinyDB(NOSQL_FILE)
 table = db.table("sales")
 
 def insert_nosql(rows_df):
-    for _, row in rows_df.iterrows():
-        table.insert(row.to_dict())
+    # insert_multiple writes the json file once instead of on every single row
+    table.insert_multiple(df_to_clean_records(rows_df))
 
 # insert part 2 and part 3 into nosql
 insert_nosql(part2)
